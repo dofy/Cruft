@@ -115,6 +115,34 @@ final class CruftTests: XCTestCase {
         XCTAssertNil(result)
     }
 
+    func testProjectArtifactCountsHardLinksOnceAndIndependentFilesSeparately() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("CruftTests-\(UUID().uuidString)")
+        let target = root.appendingPathComponent("target")
+        let deps = target.appendingPathComponent("debug/deps")
+        let incremental = target.appendingPathComponent("debug/incremental")
+        try fm.createDirectory(at: deps, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        try fm.createDirectory(at: incremental, withIntermediateDirectories: true)
+
+        let original = deps.appendingPathComponent("original.o")
+        let independent = incremental.appendingPathComponent("independent.o")
+        let data = Data(repeating: 42, count: 16_384)
+        try data.write(to: original)
+        try data.write(to: independent)
+        try fm.linkItem(at: original, to: deps.appendingPathComponent("another.o"))
+        try fm.linkItem(at: original, to: incremental.appendingPathComponent("linked.o"))
+
+        let bytes = FileCleaner.allocatedSize(atPath: original.path)
+        let expected = bytes + FileCleaner.allocatedSize(atPath: independent.path)
+        XCTAssertGreaterThan(bytes, 0)
+        let items = Scanner.projectArtifacts(roots: [root.path])
+        XCTAssertEqual(items.map(\.size), [expected])
+        XCTAssertEqual(FileCleaner.allocatedSize(atPath: target.path), expected)
+        XCTAssertEqual(FileCleaner.size(of: [deps.path, incremental.path]), expected)
+        XCTAssertEqual(FileCleaner.size(of: [deps.path]), bytes)
+    }
+
     func testTrashTargetGuardBlocksBroadDirectories() {
         XCTAssertFalse(FileCleaner.isSafeTrashTarget("/"))
         XCTAssertFalse(FileCleaner.isSafeTrashTarget(NSHomeDirectory()))

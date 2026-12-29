@@ -100,21 +100,29 @@ enum FileCleaner {
     // 递归统计多个目录的占用字节（用于估算）
     static func size(of paths: [String]) -> Int64 {
         let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [
+            .isRegularFileKey, .totalFileAllocatedSizeKey, .linkCountKey, .fileResourceIdentifierKey,
+        ]
+        // 同一次估算的所有目录共享去重记录，普通单链接文件无需占用集合空间。
+        var seenHardLinks = Set<NSObject>()
         var total: Int64 = 0
         for p in paths {
             let path = (p as NSString).expandingTildeInPath
             let url = URL(fileURLWithPath: path)
             guard let en = fm.enumerator(
                 at: url,
-                includingPropertiesForKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey],
+                includingPropertiesForKeys: Array(keys),
                 options: [],
                 errorHandler: { _, _ in true }
             ) else { continue }
             for case let file as URL in en {
-                let v = try? file.resourceValues(forKeys: [.totalFileAllocatedSizeKey, .isRegularFileKey])
-                if v?.isRegularFile == true {
-                    total += Int64(v?.totalFileAllocatedSize ?? 0)
-                }
+                guard let values = try? file.resourceValues(forKeys: keys),
+                      values.isRegularFile == true,
+                      let bytes = values.totalFileAllocatedSize else { continue }
+                if values.linkCount != 1,
+                   let id = values.fileResourceIdentifier as? NSObject,
+                   !seenHardLinks.insert(id).inserted { continue }
+                total += Int64(bytes)
             }
         }
         return total
