@@ -15,20 +15,29 @@
   <img src="https://img.shields.io/badge/restore-history-8a7460?style=flat-square" alt="Restore history" />
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/clean-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/clean-light.png" />
+    <img src="docs/images/clean-light.png" alt="Cruft 空間測繪拼貼清理介面" width="900" />
+  </picture>
+</p>
+
 [Cruft](https://cruft.phpz.org/zh-Hant/) 是一個小小的原生 **macOS App**，清掉開發機上堆出來的那些 *cruft* —— Xcode DerivedData、
-各工具鏈快取（npm/pnpm/yarn、Cargo、Go、Gradle、Maven、pip、SwiftPM）、系統快取、記錄、
-Homebrew/CocoaPods/gem 殘留，以及垃圾桶 —— 再加兩個掃描器：長期沒動的專案建置產物，以及
-留下來的安裝檔。清單式介面、逐項體積估算，還有一份釋出空間的報告。
+各工具鏈快取（npm/pnpm/yarn、Cargo、Go、Gradle、Maven、pip、SwiftPM）、Docker 快取、系統快取、記錄、
+Homebrew/CocoaPods/gem 殘留，以及垃圾桶 —— 再加專案建置產物、安裝檔、App 殘留與背景 App 掃描器。
+空間測繪拼貼介面、逐項體積估算、安全日常／深度釋放預設，以及可還原的垃圾桶還原點。
 
 ## 它做什麼
 
-原生側邊欄裡六個頁面：**清理**、**專案產物**、**安裝檔**、**App 清理**、**背景 App**、
+底部懸浮導覽列（或 `⌘1`–`⌘6`）切換六個頁面：**清理**、**專案產物**、**安裝檔**、**App 清理**、**背景 App**、
 **還原記錄**。
 
 ### 清理頁
 
-要跑什麼完全由你挑，每個任務都是一個開關。指令列工具缺失（`brew`、`mas`、`pod`、`gem`、
-`pnpm`、`go`）的任務會變灰；工具鏈快取那幾行只在對應快取目錄真的存在時才出現。
+在依體積分級的拼貼畫布上直接點選要執行的任務，或在頂部一鍵切換**安全日常**（僅包含可還原／自動重建項目）與
+**深度釋放**預設。指令列工具缺失（`brew`、`mas`、`pod`、`gem`、`pnpm`、`go`、`docker`）的任務會自動變灰；
+工具鏈快取色塊只在對應快取目錄真的存在時才出現。
 
 #### 更新 —— *預設關*
 
@@ -62,46 +71,52 @@ Homebrew/CocoaPods/gem 殘留，以及垃圾桶 —— 再加兩個掃描器：�
 | 垃圾桶 | `~/.Trash` |
 | Homebrew | `brew cleanup` |
 | Ruby gem | `gem cleanup` |
+| Docker | 建置快取、已停止容器、懸空映像檔（未掛載 volume *預設關*） |
 
-連網／更新型任務預設不勾選；本機清理型任務預設勾選。
+連網／更新型任務與無法還原的 Docker volume 預設不勾選；本機清理型任務預設勾選。
 
 ### 專案產物頁
 
-掃描 `~/Works`、`~/Projects`、`~/Developer` 裡的建置／依賴目錄（`node_modules`、`.next`、
+掃描 `~/Works`、`~/Projects`、`~/Developer`（及自訂根目錄）裡的建置／依賴目錄（`node_modules`、`.next`、
 `dist`、`build`、`target`、`.build`、`venv`、`.venv`、`vendor`、`Pods`、`DerivedData`），
-逐個列出體積與最後修改時間。最近 7 天動過的專案預設**不勾選**，免得把正在做的樹誤刪。
+以二維「時間 × 體積」散點畫布搭配清單呈現。最近 7 天動過的專案落在保護區內預設**不勾選**，免得把正在做的樹誤刪。
 勾選的項目進**垃圾桶**（可還原），不是硬刪。
 
 ### 安裝檔頁
 
-掃描 `~/Downloads` 和 `~/Desktop` 裡留下的 `.dmg` / `.pkg`。全部預設不勾選 —— 逐個由你確認。
+掃描 `~/Downloads` 和 `~/Desktop` 裡留下的 `.dmg` / `.pkg`，以視覺化卡片網格呈現。全部預設不勾選 —— 逐個由你確認。
 勾選的項目進**垃圾桶**。
 
 ### App 清理頁
 
-掃描 `/Applications` 和 `~/Applications`，再把選中的 App 與已知的使用者層級 Library 位置
+在行內雙欄工作台掃描 `/Applications` 和 `~/Applications`，並即時把選中的 App 與已知的使用者層級 Library 位置
 比對。Bundle ID 精確相符的預設勾選；只有名稱相符的列為低信心候選、預設不勾選。App 本體
 與確認過的關聯檔案會一起進垃圾桶。
 
 Cruft 不安裝特權 helper。管理者擁有、受保護的 App 會被回報為失敗，而不是觸發提權刪除。
 
+### 背景 App 頁
+
+解析系統 `sfltool dumpbtm` 資料，頂部呈現 4 項概覽指標，下方以三欄泳道（**登入項目**、**背景代理**、**系統守護程式**）
+分類顯示，並標示主 App 已移除的孤立項目。
+
 ### 還原記錄
 
 檔案型清理、專案產物、安裝檔與 App 清理會把原路徑和垃圾桶路徑存進
-`~/Library/Application Support/Cruft/deletion-history.json`。只要檔案還在垃圾桶裡，
-整批就能還原。原位置已有的檔案永不覆蓋。
+`~/Library/Application Support/Cruft/deletion-history.json`，以附帶留存率圓環的還原金庫呈現。
+只要檔案還在垃圾桶裡，整批就能還原。原位置已有的檔案永不覆蓋。
 
 指令型任務（`brew`、各套件管理器指令、`simctl`、Docker prune）和清空垃圾桶仍然無法還原。
 
 ## 介面
 
-- **體積估算** —— 每個可清理目錄顯示目前佔用，在背景計算，跑完重新估算。
-- **逐項細節** —— 每一行的 ⓘ 按鈕會彈出該任務具體會碰到的路徑／指令。
-- **可折疊記錄** —— 主控台面板（預設折疊、執行時自動展開）即時輸出任務記錄。
-- **釋出空間報告** —— 頁尾顯示這次回收了多少。
-- **確認閘門** —— 每次清理都要確認，並說明哪些操作可以還原。
-- **操作記錄** —— 每次清理都追加到 `~/Library/Logs/Cruft/operations.log`（時間戳、釋出位元組、任務）。
-- **原生維護主控台介面** —— 可調寬側邊欄、儲存空間量表、分組表面、系統材質、SF Symbols，支援淺色／深色。
+- **空間測繪拼貼畫布** —— 淺色暖紙／深色暖石板底色與 12 色霧面壓克力調色盤，頂部整合磁碟水平儀（即時預覽釋出後可用空間），底部懸浮導覽列與情境操作膠囊。
+- **體積估算與重新掃描** —— 每個可清理目錄在背景自動計算目前佔用（自動去重硬連結），清理後自動重算，也可隨時點 `↻` 或按 `⌘R` 重新掃描。
+- **安全日常／深度釋放預設** —— 頂部列一鍵在日常可還原清理與全量深度清理之間切換。
+- **逐項細節** —— 每個色塊的 ⓘ 按鈕會彈出該任務具體會碰到的路徑／指令。
+- **常用快速鍵** —— `⌘1`–`⌘6` 切換頁面，`⌘R` 重新整理／掃描，`⌘L` 展開收合執行記錄，`⌘F` 聚焦搜尋，`⌘Return` 觸發主要動作。
+- **上滑記錄抽屜** —— 底部上滑主控台（預設折疊、執行時自動展開）即時輸出任務記錄。
+- **確認閘門與操作記錄** —— 每次清理都要確認並說明可還原性，執行記錄追加到 `~/Library/Logs/Cruft/operations.log`（時間戳、釋出位元組、任務）。
 - **統一權限閘門** —— 啟動時檢查完全取用磁碟，而且不會枚舉任何目錄。授權之前，掃描與清理都停在一個 App 內提示後面。
 
 ## 介面多語言
@@ -171,11 +186,11 @@ xcodebuild test -project Cruft.xcodeproj -scheme Cruft \
 
 ```
 Sources/
-├── CruftApp.swift          # @main App 入口與視窗尺寸
-├── ContentView.swift       # App 外殼、側邊欄、功能導覽
-├── FeatureViews.swift      # 清理／掃描／App／背景／記錄各頁面
-├── RowViews.swift          # 可重用的任務、掃描、App、BTM、記錄列
-├── DesignSystem.swift      # 配色、表面、儲存空間量表、控制項
+├── CruftApp.swift          # @main App 入口、視窗尺寸與全域快速鍵
+├── ContentView.swift       # 統一頂欄、磁碟水平儀、底部懸浮 Dock 與操作膠囊
+├── FeatureViews.swift      # 拼貼清理／散點產物／安裝檔／App 工作台／背景泳道／還原金庫
+├── RowViews.swift          # 拼貼色塊、緊湊晶片、掃描／App／BTM／還原卡片與細節彈窗
+├── DesignSystem.swift      # 12 色 OKLCH 霧面壓克力調色盤、表面、圓環與按鈕樣式
 ├── FolderAccess.swift      # 完全取用磁碟偵測、提示與設定跳轉
 ├── AppCleaner.swift        # 已安裝 App 與保守的關聯檔案掃描
 ├── DeletionHistory.swift   # 持久化的可還原批次與還原邏輯

@@ -15,23 +15,34 @@
   <img src="https://img.shields.io/badge/restore-history-8a7460?style=flat-square" alt="Restore history" />
 </p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/clean-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="docs/images/clean-light.png" />
+    <img src="docs/images/clean-light.png" alt="Cruft spatial mosaic cleanup canvas" width="900" />
+  </picture>
+</p>
+
 [Cruft](https://cruft.phpz.org/) is a small native **macOS app** that clears the *cruft* a developer machine piles
 up — Xcode DerivedData, toolchain caches (npm/pnpm/yarn, Cargo, Go, Gradle,
-Maven, pip, SwiftPM), system caches, logs, Homebrew/CocoaPods/gem leftovers, and
-the Trash — plus scanners for stale project build artifacts and leftover
-installers. Checklist UI, per-task size estimates, and a report of the space
-reclaimed.
+Maven, pip, SwiftPM), Docker caches, system caches, logs, Homebrew/CocoaPods/gem
+leftovers, and the Trash — plus scanners for stale project build artifacts,
+leftover installers, app leftovers, and background items. Spatial mosaic UI with
+per-task size estimates, Safe/Deep presets, and recoverable Trash restore points.
 
 ## What it does
 
-Six panes in a native sidebar: **Clean**, **Build products**, **Installers**,
-**App cleanup**, **Background apps**, and **Restore history**.
+Six panes switched from a floating bottom dock (or `⌘1`–`⌘6`): **Clean**,
+**Build products**, **Installers**, **App cleanup**, **Background apps**, and
+**Restore history**.
 
 ### Clean pane
 
-Pick exactly what to run. Every task is a toggle. Tasks whose CLI tool is missing
-(`brew`, `mas`, `pod`, `gem`, `pnpm`, `go`) grey out; toolchain-cache rows only
-appear when that toolchain's cache directory actually exists.
+Pick exactly what to run directly on a proportional mosaic canvas, or switch
+between the **Safe routine** (recoverable / auto-rebuilding targets only) and
+**Deep clean** presets in the top bar. Tasks whose CLI tool is missing (`brew`,
+`mas`, `pod`, `gem`, `pnpm`, `go`, `docker`) dim automatically; toolchain-cache
+tiles only appear when that toolchain's cache directory actually exists.
 
 #### Update — *off by default*
 
@@ -65,58 +76,74 @@ appear when that toolchain's cache directory actually exists.
 | Trash | `~/.Trash` |
 | Homebrew | `brew cleanup` |
 | Ruby gems | `gem cleanup` |
+| Docker | Build cache, stopped containers, dangling images (unmounted volumes *off by default*) |
 
-Network/update tasks start unchecked; local cleanup tasks start checked.
+Network/update tasks and irreversible Docker volumes start unchecked; local cleanup tasks start checked.
 
 ### Project artifacts pane
 
-Scans `~/Works`, `~/Projects`, `~/Developer` for build/dependency directories
+Scans `~/Works`, `~/Projects`, `~/Developer` (plus custom roots) for build/dependency directories
 (`node_modules`, `.next`, `dist`, `build`, `target`, `.build`, `venv`, `.venv`,
-`vendor`, `Pods`, `DerivedData`), listing each with size and last-modified age.
-Projects touched within the last 7 days start **unselected** to avoid nuking an
-active tree. Selected items go to the **Trash** (recoverable), not a hard delete.
+`vendor`, `Pods`, `DerivedData`), plotting each on a 2D age-vs-size scatter
+canvas alongside a sortable list. Projects touched within the last 7 days sit
+inside a protection zone and start **unselected** to avoid nuking an active
+tree. Selected items go to the **Trash** (recoverable), not a hard delete.
 
 ### Installers pane
 
-Scans `~/Downloads` and `~/Desktop` for leftover `.dmg` / `.pkg` files. All start
-unselected — you confirm each. Selected items go to the **Trash**.
+Scans `~/Downloads` and `~/Desktop` for leftover `.dmg` / `.pkg` files and
+displays them as a visual media deck. All start unselected — you confirm each.
+Selected items go to the **Trash**.
 
 ### Applications pane
 
-Scans `/Applications` and `~/Applications`, then checks selected apps against
-known user-level Library locations. Exact bundle-ID matches start selected;
-name-only matches are shown as lower-confidence candidates and start unselected.
-The app bundle and confirmed related files move to the Trash together.
+Scans `/Applications` and `~/Applications` in an inline two-column studio,
+checking the selected app against known user-level Library locations. Exact
+bundle-ID matches start selected; name-only matches are shown as
+lower-confidence candidates and start unselected. The app bundle and confirmed
+related files move to the Trash together.
 
 Cruft does not install a privileged helper. Apps protected by administrator
 ownership are reported as failures instead of triggering an elevated deletion.
+
+### Background apps pane
+
+Inspects macOS `sfltool dumpbtm` output across four summary metrics and three
+swimlanes (**Login items**, **Background agents**, and **System daemons**),
+flagging orphaned entries whose parent app is no longer installed.
 
 ### Recovery history
 
 File-based cleanup, project artifacts, installers, and application cleanup save
 the original and trashed paths in
-`~/Library/Application Support/Cruft/deletion-history.json`. A batch can be
-restored while its files remain in the Trash. Existing files at the original
-path are never overwritten.
+`~/Library/Application Support/Cruft/deletion-history.json`, presented as a
+restore vault with per-batch retention rings. A batch can be restored while its
+files remain in the Trash. Existing files at the original path are never
+overwritten.
 
 Command-based jobs (`brew`, package-manager commands, `simctl`, Docker prune)
 and emptying the Trash remain non-recoverable.
 
 ## Interface
 
-- **Size estimates** — each cleanable directory shows its current disk usage,
-  computed in the background and re-estimated after a run.
-- **Per-task details** — an ⓘ button on every row opens a popover listing the
+- **Spatial mosaic canvas** — warm paper (Light) and warm slate (Dark) canvas
+  with a 12-tone frosted acrylic palette, live disk horizon bar showing
+  projected free space, and a floating bottom dock + context action capsule.
+- **Size estimates & rescan** — each cleanable directory shows its current disk
+  usage (deduplicating hard links), computed in the background on launch,
+  re-estimated after a run, and refreshable anytime (`↻` or `⌘R`).
+- **Safe / Deep presets** — toggle between daily recoverable cleanup and full
+  deep cleanup from the top bar.
+- **Per-task details** — an ⓘ button on every tile opens a popover listing the
   exact paths / commands that task touches.
-- **Collapsible log** — a console pane (collapsed by default, auto-expands during
-  a run) streams task output live.
-- **Freed-space report** — the footer shows how much was reclaimed.
-- **Confirmation gate** — every cleanup run must be confirmed and explains which
-  operations are recoverable.
-- **Operation history** — each Clean run is appended to
+- **Keyboard shortcuts** — `⌘1`–`⌘6` switch panes, `⌘R` refreshes or rescans,
+  `⌘L` toggles the live run log drawer, `⌘F` focuses search, and `⌘Return`
+  triggers the primary action.
+- **Live run log drawer** — a slide-up console drawer (collapsed by default,
+  auto-expands during a run) streams task output live.
+- **Confirmation gate & operation log** — every cleanup run must be confirmed
+  with recoverability details and is appended to
   `~/Library/Logs/Cruft/operations.log` (timestamp, freed bytes, tasks).
-- **Native maintenance-console UI** — resizable sidebar navigation, storage gauge,
-  grouped surfaces, system materials, SF Symbols, and light/dark mode support.
 - **Central permission gate** — startup checks Full Disk Access without enumerating
   cleanup folders. Until access is granted, scanning and cleanup stay paused behind
   one in-app permission reminder.
@@ -230,11 +257,11 @@ notarization requires. Notarization itself (`xcrun notarytool submit` and
 
 ```
 Sources/
-├── CruftApp.swift          # @main App entry + window sizing
-├── ContentView.swift       # app shell, sidebar, feature navigation
-├── FeatureViews.swift      # clean/scanner/app/background/history panes
-├── RowViews.swift          # reusable task, scan, app, BTM, and history rows
-├── DesignSystem.swift      # palette, surfaces, storage gauge, controls
+├── CruftApp.swift          # @main App entry, window sizing, and keyboard shortcuts
+├── ContentView.swift       # unified toolbar, disk horizon bar, floating dock, and action capsule
+├── FeatureViews.swift      # mosaic clean, scatter projects, installers, app studio, BTM, and history panes
+├── RowViews.swift          # mosaic tiles, compact chips, scan/app/BTM/history cards, and popovers
+├── DesignSystem.swift      # 12-tone OKLCH frosted acrylic palette, surfaces, rings, and button styles
 ├── FolderAccess.swift      # Full Disk Access probe, reminder, and settings link
 ├── AppCleaner.swift        # installed-app and conservative related-file scanning
 ├── DeletionHistory.swift   # persistent recoverable batches and restore logic
