@@ -1,107 +1,243 @@
 import SwiftUI
 
-private let emptyToggleLabel = ""
+// MARK: - Clean Mosaic Tiles
 
-struct TaskRowView: View {
+struct CleanMosaicTile: View {
     let item: CleanupItem
-    @Binding var isEnabled: Bool
+    let isEnabled: Bool
     let locked: Bool
     let sizeState: CleanerViewModel.SizeState
+    var isHero: Bool = false
+    var isCompact: Bool = false
+    let onToggle: () -> Void
+
     @State private var showInfo = false
 
-    var body: some View {
-        HStack(spacing: 12) {
-            ZStack {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.primary.opacity(0.055))
-                Image(systemName: item.kind.icon)
-                    .foregroundStyle(item.isAvailable ? CruftTheme.coral : Color.secondary)
-            }
-            .frame(width: 32, height: 32)
+    private var active: Bool { item.isAvailable && isEnabled }
+    private var tone: MosaicTone { item.kind.tone }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.kind.title).fontWeight(.medium)
-                Text(item.isAvailable
-                     ? item.kind.subtitle
-                     : (item.kind.requiredTool.map {
-                         String(localized: "task.unavailable.tool",
-                                defaultValue: "\($0) isn’t installed, so this is off")
-                       } ?? String(localized: "task.unavailable",
-                                   defaultValue: "Not detected, so this is off")))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
+    var body: some View {
+        AcrylicTileContainer(tone: tone, isSelected: active, padding: isCompact ? 12 : 14) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: isHero ? 10 : 7.5, style: .continuous)
+                            .fill(active ? CruftTheme.pillOnTileBg : CruftTheme.surface2)
+                        Image(systemName: item.kind.icon)
+                            .font(.system(size: isHero ? 16 : 12.5, weight: .semibold))
+                            .foregroundStyle(active ? tone.ink : CruftTheme.ink2)
+                    }
+                    .frame(width: isHero ? 34 : 26, height: isHero ? 34 : 26)
+
+                    Spacer(minLength: 4)
+
+                    SemanticPill(
+                        text: item.kind.safety.label,
+                        icon: item.kind.safety.icon,
+                        style: active ? .onTile(tone) : item.kind.safety.pillStyle
+                    )
+                    .fixedSize()
+
+                    Button {
+                        showInfo.toggle()
+                    } label: {
+                        Image(systemName: "info.circle")
+                            .font(.system(size: 12.5))
+                            .foregroundStyle(active ? tone.sub : CruftTheme.ink3)
+                    }
+                    .buttonStyle(.plain)
+                    .help(String(localized: "task.details.help", defaultValue: "See what gets cleaned"))
+                    .popover(isPresented: $showInfo, arrowEdge: .bottom) {
+                        DetailPopover(kind: item.kind)
+                    }
+                }
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.kind.title)
+                        .font(.system(size: isHero ? 16 : (isCompact ? 12.5 : 13.5), weight: .bold))
+                        .foregroundStyle(active ? tone.ink : CruftTheme.ink)
+                        .lineLimit(1)
+                    if !item.isAvailable || (isHero && hasMeasuredSize) {
+                        Text(subtitleText)
+                            .font(.system(size: isHero ? 11.5 : 10.5))
+                            .foregroundStyle(active ? tone.sub : CruftTheme.ink2)
+                            .lineLimit(isHero ? 2 : 1)
+                    }
+                }
+                .padding(.top, isHero ? 14 : 9)
+
+                Spacer(minLength: isCompact ? 6 : 10)
+
+                HStack(alignment: .lastTextBaseline, spacing: 8) {
+                    sizeValueView
+                    Spacer(minLength: 4)
+                    statusFootnote
+                }
             }
-            Spacer()
-            sizeBadge
-            Button {
-                showInfo.toggle()
-            } label: {
-                Image(systemName: "info.circle").foregroundStyle(.secondary)
-            }
-            .buttonStyle(.borderless)
-            .help(String(localized: "task.details.help", defaultValue: "See what gets cleaned"))
-            .popover(isPresented: $showInfo, arrowEdge: .bottom) {
-                DetailPopover(kind: item.kind)
-            }
-            // 空标签用常量而不是字面量 ""：SwiftUI 会把空串当成本地化 key 抽进目录。
-            Toggle(emptyToggleLabel, isOn: $isEnabled)
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .disabled(!item.isAvailable || locked)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
-        .padding(.vertical, 9)
-        .opacity(item.isAvailable ? 1 : 0.5)
+        .opacity(item.isAvailable ? 1 : 0.55)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard item.isAvailable && !locked else { return }
+            onToggle()
+        }
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private var hasMeasuredSize: Bool {
+        if case .known = sizeState { return true }
+        return false
+    }
+
+    private var subtitleText: String {
+        if item.isAvailable {
+            return item.kind.subtitle
+        }
+        return item.kind.requiredTool.map {
+            String(localized: "task.unavailable.tool",
+                   defaultValue: "\($0) isn’t installed, so this is off")
+        } ?? String(localized: "task.unavailable", defaultValue: "Not detected, so this is off")
     }
 
     @ViewBuilder
-    private var sizeBadge: some View {
+    private var sizeValueView: some View {
         switch sizeState {
-        case .none:
-            EmptyView()
-        case .computing:
-            Text(String(localized: "task.size.computing", defaultValue: "Measuring…"))
-                .font(.caption)
-                .foregroundStyle(.tertiary)
         case .known(let bytes):
             Text(byteString(bytes))
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Color.primary.opacity(0.055), in: Capsule())
+                .font(.system(size: isHero ? 32 : (isCompact ? 16.5 : 21), weight: .heavy, design: .monospaced))
+                .foregroundStyle(active ? tone.ink : CruftTheme.ink)
+                .lineLimit(1)
+        case .computing:
+            Text(String(localized: "task.size.computing", defaultValue: "Measuring…"))
+                .font(.system(size: isHero ? 18 : 13, weight: .semibold))
+                .foregroundStyle(active ? tone.sub : CruftTheme.ink3)
+        case .none:
+            Text(item.kind.subtitle)
+                .font(.system(size: 11, weight: .medium, design: .monospaced))
+                .foregroundStyle(active ? tone.sub : CruftTheme.ink2)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+    }
+
+    private var statusFootnote: some View {
+        HStack(spacing: 4) {
+            if active {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 9.5, weight: .heavy))
+                Text(String(localized: "tile.selected", defaultValue: "Selected"))
+            } else if item.isAvailable {
+                Text(String(localized: "tile.tapToInclude", defaultValue: "Tap to include"))
+            }
+        }
+        .font(.system(size: 10.5, weight: .semibold))
+        .foregroundStyle(active ? tone.sub : CruftTheme.ink3)
+    }
+}
+
+struct CleanCompactChip: View {
+    let item: CleanupItem
+    let isEnabled: Bool
+    let locked: Bool
+    let sizeState: CleanerViewModel.SizeState
+    let onToggle: () -> Void
+
+    @State private var showInfo = false
+
+    private var active: Bool { item.isAvailable && isEnabled }
+    private var tone: MosaicTone { item.kind.tone }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: item.kind.icon)
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(active ? tone.ink : CruftTheme.ink2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.kind.title)
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(active ? tone.ink : CruftTheme.ink)
+                    .lineLimit(1)
+                if case .known(let bytes) = sizeState {
+                    Text(byteString(bytes))
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(active ? tone.sub : CruftTheme.ink3)
+                }
+            }
+            Spacer(minLength: 2)
+            Button {
+                showInfo.toggle()
+            } label: {
+                Image(systemName: "info.circle")
+                    .font(.system(size: 11))
+                    .foregroundStyle(active ? tone.sub : CruftTheme.ink3)
+            }
+            .buttonStyle(.plain)
+            .popover(isPresented: $showInfo, arrowEdge: .bottom) {
+                DetailPopover(kind: item.kind)
+            }
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(
+            active ? tone.bg : CruftTheme.surface2,
+            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(active ? tone.border : .clear, lineWidth: 1)
+        }
+        .opacity(item.isAvailable ? 1 : 0.48)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            guard item.isAvailable && !locked else { return }
+            onToggle()
         }
     }
 }
 
-struct ScanRowView: View {
+// MARK: - Build Products & Installers Tiles
+
+struct ProjectArtifactTile: View {
     let item: ScanItem
+    let tone: MosaicTone
     let onToggle: () -> Void
 
-    var body: some View {
-        SurfaceCard {
-            HStack(spacing: 12) {
-                Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(item.isSelected ? CruftTheme.coral : Color.secondary)
+    private var isFresh: Bool { item.daysAgo < 7 }
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
-                        .fontWeight(.medium)
+    var body: some View {
+        AcrylicTileContainer(tone: tone, isSelected: item.isSelected, padding: 12) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text(item.projectName)
+                        .font(.system(size: 12.5, weight: .bold))
+                        .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink)
                         .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(String(localized: "scan.row.age",
-                                defaultValue: "\(item.location) · \(item.daysAgo) days ago"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    Spacer(minLength: 4)
+                    SemanticPill(
+                        text: isFresh
+                            ? String(localized: "projects.age.protected",
+                                     defaultValue: "\(item.daysAgo)d · Safe")
+                            : String(localized: "projects.age.idle",
+                                     defaultValue: "\(item.daysAgo)d ago"),
+                        style: item.isSelected ? .onTile(tone) : (isFresh ? .safe : .muted)
+                    )
                 }
-                Spacer()
-                Text(byteString(item.size))
-                    .font(.system(.caption, design: .monospaced, weight: .medium))
-                    .foregroundStyle(.secondary)
+
+                Spacer(minLength: 4)
+
+                HStack(alignment: .lastTextBaseline) {
+                    Text(item.artifactKind)
+                        .font(.system(size: 10.5, weight: .medium, design: .monospaced))
+                        .foregroundStyle(item.isSelected ? tone.sub : CruftTheme.ink3)
+                        .lineLimit(1)
+                    Spacer()
+                    Text(byteString(item.size))
+                        .font(.system(size: 16, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onToggle)
@@ -112,167 +248,341 @@ struct ScanRowView: View {
     }
 }
 
-struct ApplicationRow: View {
-    let app: InstalledApplication
-    let onInspect: () -> Void
-
-    var body: some View {
-        SurfaceCard {
-            HStack(spacing: 14) {
-                AppIconView(path: app.path, size: 44)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(app.name).font(.headline)
-                    Text(app.bundleIdentifier.isEmpty ? app.path : app.bundleIdentifier)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer()
-                VStack(alignment: .trailing, spacing: 3) {
-                    Text(app.size > 0
-                         ? byteString(app.size)
-                         : String(localized: "app.size.pending",
-                                  defaultValue: "Size not checked yet"))
-                        .font(.system(.callout, design: .monospaced, weight: .semibold))
-                    if app.isChromePWA {
-                        Text(app.versionLabel)
-                            .font(.caption.weight(.semibold))
-                            .foregroundStyle(CruftTheme.coral)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 2)
-                            .background(CruftTheme.coral.opacity(0.12), in: Capsule())
-                    } else if app.displayVersion != nil {
-                        Text(app.versionLabel)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text(String(localized: "app.version.unknown", defaultValue: "v N/A"))
-                            .font(.caption)
-                            .foregroundStyle(.tertiary)
-                    }
-                }
-                Button(String(localized: "app.inspect", defaultValue: "Inspect")) { onInspect() }
-                    .buttonStyle(.bordered)
-            }
-        }
-    }
-}
-
-struct AppCleanupRow: View {
-    let item: AppCleanupItem
+struct InstallerMosaicTile: View {
+    let item: ScanItem
+    let tone: MosaicTone
+    var isHero: Bool = false
     let onToggle: () -> Void
 
     var body: some View {
-        SurfaceCard {
-            HStack(spacing: 12) {
-                Image(systemName: item.isSelected ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(item.isSelected ? CruftTheme.coral : Color.secondary)
+        AcrylicTileContainer(tone: tone, isSelected: item.isSelected, padding: isHero ? 16 : 13) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    ZStack {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .fill(item.isSelected ? CruftTheme.pillOnTileBg : CruftTheme.surface2)
+                        Image(systemName: item.artifactKind == "PKG" ? "shippingbox" : "opticaldiscdrive")
+                            .font(.system(size: isHero ? 18 : 14, weight: .semibold))
+                            .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink2)
+                    }
+                    .frame(width: isHero ? 40 : 32, height: isHero ? 40 : 32)
 
-                if item.isApplication {
-                    AppIconView(path: item.path, size: 36)
-                } else {
-                    Image(systemName: "doc.badge.gearshape")
-                        .frame(width: 36, height: 36)
-                        .foregroundStyle(.secondary)
-                }
+                    Spacer()
 
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.title)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text(verbatim: "\(item.location) · \(item.reason)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer()
-                Text(item.confidence.title)
-                    .font(.caption2.weight(.medium))
-                    .foregroundStyle(item.confidence == .exact ? Color.green : Color.orange)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(
-                        (item.confidence == .exact ? Color.green : Color.orange).opacity(0.12),
-                        in: Capsule()
+                    SemanticPill(
+                        text: String(localized: "projects.age.idle", defaultValue: "\(item.daysAgo)d ago"),
+                        icon: "clock",
+                        style: item.isSelected ? .onTile(tone) : (item.daysAgo >= 30 ? .warn : .muted)
                     )
-                Text(byteString(item.size))
-                    .font(.system(.caption, design: .monospaced, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(minWidth: 70, alignment: .trailing)
+                }
+
+                Spacer(minLength: isHero ? 10 : 6)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: isHero ? 17 : 13, weight: .bold))
+                        .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(verbatim: "\(item.location) · \(item.artifactKind)")
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(item.isSelected ? tone.sub : CruftTheme.ink2)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 8)
+
+                HStack(alignment: .lastTextBaseline) {
+                    Text(byteString(item.size))
+                        .font(.system(size: isHero ? 34 : 21, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink)
+                    Spacer()
+                    SemanticPill(
+                        text: item.isSelected
+                            ? String(localized: "tile.selected", defaultValue: "Selected")
+                            : String(localized: "tile.tapToInclude", defaultValue: "Tap to include"),
+                        icon: item.isSelected ? "checkmark" : nil,
+                        style: item.isSelected ? .onTile(tone) : .muted
+                    )
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onToggle)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+// MARK: - App Cleanup Rail & Related Footprint Tiles
+
+struct AppRailCard: View {
+    let app: InstalledApplication
+    let isSelected: Bool
+    let maxSize: Int64
+    let tone: MosaicTone
+    let onSelect: () -> Void
+
+    private var ratio: Double {
+        guard maxSize > 0, app.size > 0 else { return 0.08 }
+        return max(0.08, min(1, Double(app.size) / Double(maxSize)))
+    }
+
+    var body: some View {
+        HStack(spacing: 11) {
+            AppIconView(path: app.path, size: 36)
+
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(app.name)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(isSelected ? MosaicTone.coral.ink : CruftTheme.ink)
+                        .lineLimit(1)
+                    Spacer(minLength: 4)
+                    Text(app.size > 0
+                         ? byteString(app.size)
+                         : String(localized: "app.size.pending", defaultValue: "Size not checked yet"))
+                        .font(.system(size: 11, weight: .bold, design: .monospaced))
+                        .foregroundStyle(isSelected ? MosaicTone.coral.ink : CruftTheme.ink2)
+                }
+
+                Text(app.bundleIdentifier.isEmpty ? app.path : app.bundleIdentifier)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(isSelected ? MosaicTone.coral.sub : CruftTheme.ink3)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        Capsule()
+                            .fill(isSelected ? CruftTheme.pillOnTileBg : CruftTheme.surface2)
+                        Capsule()
+                            .fill(isSelected ? CruftTheme.accentSolid : tone.bar)
+                            .frame(width: geo.size.width * ratio)
+                    }
+                }
+                .frame(height: 4)
+                .padding(.top, 2)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            isSelected ? MosaicTone.coral.bg : CruftTheme.surface,
+            in: RoundedRectangle(cornerRadius: 14, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(isSelected ? MosaicTone.coral.border : CruftTheme.border, lineWidth: 1)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onSelect)
+    }
+}
+
+struct AppRelatedTile: View {
+    let item: AppCleanupItem
+    let onToggle: () -> Void
+
+    private var tone: MosaicTone {
+        if item.isApplication { return .coral }
+        return item.confidence == .exact ? .sage : .honey
+    }
+
+    var body: some View {
+        AcrylicTileContainer(tone: tone, isSelected: item.isSelected, padding: 14) {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    if item.isApplication {
+                        AppIconView(path: item.path, size: 28)
+                    } else {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(item.isSelected ? CruftTheme.pillOnTileBg : CruftTheme.surface2)
+                            Image(systemName: "folder")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink2)
+                        }
+                        .frame(width: 28, height: 28)
+                    }
+                    Spacer()
+                    SemanticPill(
+                        text: item.isApplication
+                            ? String(localized: "app.reason.itself", defaultValue: "The app itself")
+                            : item.confidence.title,
+                        icon: item.confidence == .exact ? "checkmark.shield" : "exclamationmark.triangle",
+                        style: item.isSelected ? .onTile(tone) : (item.confidence == .exact ? .safe : .warn)
+                    )
+                }
+
+                Spacer(minLength: 6)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.title)
+                        .font(.system(size: 13.5, weight: .bold))
+                        .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(item.location)
+                        .font(.system(size: 10.5, design: .monospaced))
+                        .foregroundStyle(item.isSelected ? tone.sub : CruftTheme.ink2)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer(minLength: 6)
+
+                HStack(alignment: .lastTextBaseline) {
+                    Text(byteString(item.size))
+                        .font(.system(size: 20, weight: .heavy, design: .monospaced))
+                        .foregroundStyle(item.isSelected ? tone.ink : CruftTheme.ink)
+                    Spacer()
+                    HStack(spacing: 4) {
+                        if item.isSelected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 9.5, weight: .heavy))
+                            Text(String(localized: "tile.selected", defaultValue: "Selected"))
+                        } else {
+                            Text(String(localized: "tile.tapToInclude", defaultValue: "Tap to include"))
+                        }
+                    }
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(item.isSelected ? tone.sub : CruftTheme.ink3)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: onToggle)
     }
 }
 
-struct BTMRowView: View {
+// MARK: - Background Signal Card
+
+struct BTMSignalCard: View {
     let item: BTMItem
     @State private var showInfo = false
 
     var body: some View {
-        SurfaceCard {
-            HStack(spacing: 12) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(Color.primary.opacity(0.055))
-                    Image(systemName: item.icon)
-                        .foregroundStyle(item.isEnabled ? CruftTheme.coral : Color.secondary)
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 6) {
+                Circle()
+                    .fill(dotColor)
+                    .frame(width: 7.5, height: 7.5)
+                Text(item.name.isEmpty
+                     ? String(localized: "btm.unnamed", defaultValue: "(unnamed)")
+                     : item.name)
+                    .font(.system(size: 12.5, weight: .bold))
+                    .foregroundStyle(item.isOrphaned ? MosaicTone.honey.ink : CruftTheme.ink)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                if item.isOrphaned {
+                    SemanticPill(
+                        text: String(localized: "btm.stale", defaultValue: "Stale"),
+                        icon: "link.badge.plus",
+                        style: .warn
+                    )
+                } else {
+                    SemanticPill(
+                        text: item.isEnabled
+                            ? String(localized: "btm.enabled", defaultValue: "Enabled")
+                            : String(localized: "btm.disabled", defaultValue: "Disabled"),
+                        style: item.isEnabled ? .safe : .muted
+                    )
                 }
-                .frame(width: 34, height: 34)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(item.name.isEmpty
-                         ? String(localized: "btm.unnamed", defaultValue: "(unnamed)")
-                         : item.name)
-                        .fontWeight(.medium)
-                        .lineLimit(1)
-                    Text(item.location)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-                Spacer()
-                Text(item.typeLabel).font(.caption).foregroundStyle(.secondary)
-                if item.isOrphaned { orphanBadge }
-                statusBadge
                 Button {
                     showInfo.toggle()
                 } label: {
-                    Image(systemName: "info.circle").foregroundStyle(.secondary)
+                    Image(systemName: "info.circle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(item.isOrphaned ? MosaicTone.honey.sub : CruftTheme.ink3)
                 }
-                .buttonStyle(.borderless)
+                .buttonStyle(.plain)
                 .popover(isPresented: $showInfo, arrowEdge: .bottom) {
                     BTMDetailPopover(item: item)
                 }
             }
+
+            if !item.developer.isEmpty {
+                Text(item.developer)
+                    .font(.system(size: 11))
+                    .foregroundStyle(item.isOrphaned ? MosaicTone.honey.sub : CruftTheme.ink2)
+                    .lineLimit(1)
+            }
+
+            Text(item.location)
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(item.isOrphaned ? MosaicTone.honey.sub : CruftTheme.ink3)
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
-        .opacity(item.isEnabled ? 1 : 0.62)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .background(
+            item.isOrphaned ? MosaicTone.honey.bg : CruftTheme.canvas,
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .stroke(item.isOrphaned ? MosaicTone.honey.border : CruftTheme.border, lineWidth: 1)
+        }
+        .opacity(item.isEnabled || item.isOrphaned ? 1 : 0.62)
     }
 
-    private var statusBadge: some View {
-        Text(item.isEnabled
-             ? String(localized: "btm.enabled", defaultValue: "Enabled")
-             : String(localized: "btm.disabled", defaultValue: "Disabled"))
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(item.isEnabled ? Color.green : Color.secondary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background((item.isEnabled ? Color.green : Color.secondary).opacity(0.12), in: Capsule())
+    private var dotColor: Color {
+        if item.isOrphaned { return MosaicTone.honey.bar }
+        return item.isEnabled ? MosaicTone.sage.bar : CruftTheme.ink3
     }
+}
 
-    private var orphanBadge: some View {
-        Text(String(localized: "btm.stale", defaultValue: "Stale"))
-            .font(.caption2.weight(.medium))
-            .foregroundStyle(.orange)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Color.orange.opacity(0.12), in: Capsule())
+// MARK: - Popovers & Run Log Drawer
+
+struct RunLogDrawer: View {
+    let log: String
+    let onClose: () -> Void
+
+    var body: some View {
+        SurfaceCard(padding: 0) {
+            VStack(spacing: 0) {
+                HStack {
+                    Label(String(localized: "log.title", defaultValue: "Run log"), systemImage: "terminal")
+                        .font(.system(size: 11.5, weight: .bold))
+                        .foregroundStyle(CruftTheme.ink2)
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(CruftTheme.ink3)
+                            .padding(5)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 8)
+                .background(CruftTheme.surfaceWarm)
+
+                Divider()
+
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        Text(log.isEmpty
+                             ? String(localized: "log.empty", defaultValue: "Task output shows up here.")
+                             : log)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(log.isEmpty ? CruftTheme.ink3 : CruftTheme.ink)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
+                            .padding(12)
+                            .id("log-tail")
+                    }
+                    .frame(height: 150)
+                    .onChange(of: log) { _, _ in
+                        proxy.scrollTo("log-tail", anchor: .bottom)
+                    }
+                }
+            }
+        }
+        .shadow(color: Color.black.opacity(0.12), radius: 16, x: 0, y: 6)
     }
 }
 

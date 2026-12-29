@@ -13,7 +13,9 @@ final class CleanerViewModel: ObservableObject {
     @Published var progress: Double = 0
     @Published var finished = false
     @Published var sizes: [String: Int64] = [:] // kind.id -> 估算字节
+    @Published var isEstimating = false
     @Published private(set) var hasFolderAccess = false
+    private var estimateGeneration = 0
 
     enum SizeState {
         case none          // 不可估算（工具类命令）
@@ -52,20 +54,89 @@ final class CleanerViewModel: ObservableObject {
         }
     }
 
+    func rescan() {
+        freeSpace = FileCleaner.freeBytes()
+        totalSpace = FileCleaner.totalBytes()
+        guard hasFolderAccess else { return }
+        refreshAvailability()
+        estimateSizes()
+    }
+
     // 后台并发估算各目录体积
     func estimateSizes() {
         guard hasFolderAccess else { return }
-        for item in items where item.kind.isMeasurable {
+        estimateGeneration += 1
+        let generation = estimateGeneration
+        let measurable = items.filter { $0.kind.isMeasurable }
+        guard !measurable.isEmpty else {
+            isEstimating = false
+            return
+        }
+        isEstimating = true
+        for item in measurable {
             sizes.removeValue(forKey: item.id)
-            let kind = item.kind
-            Task.detached(priority: .utility) {
-                let bytes = FileCleaner.size(of: kind.measurablePaths)
-                await MainActor.run { self.sizes[kind.id] = bytes }
+        }
+        Task.detached(priority: .utility) {
+            await withTaskGroup(of: (String, Int64).self) { group in
+                for item in measurable {
+                    let kind = item.kind
+                    group.addTask {
+                        (kind.id, FileCleaner.size(of: kind.measurablePaths))
+                    }
+                }
+                for await (id, bytes) in group {
+                    await MainActor.run {
+                        guard self.estimateGeneration == generation else { return }
+                        self.sizes[id] = bytes
+                    }
+                }
+            }
+            await MainActor.run {
+                guard self.estimateGeneration == generation else { return }
+                self.isEstimating = false
             }
         }
     }
 
     var selectedCount: Int { items.filter { $0.isEnabled && $0.isAvailable }.count }
+
+    var selectedMeasurableBytes: Int64 {
+        items.reduce(0) { sum, item in
+            guard item.isEnabled, item.isAvailable, let bytes = sizes[item.id] else { return sum }
+            return sum + bytes
+        }
+    }
+
+    var selectedRecoverableBytes: Int64 {
+        items.reduce(0) { sum, item in
+            guard item.isEnabled, item.isAvailable,
+                  item.kind.safety == .trashRecoverable,
+                  let bytes = sizes[item.id] else { return sum }
+            return sum + bytes
+        }
+    }
+
+    func size(for item: CleanupItem) -> Int64 {
+        sizes[item.id] ?? 0
+    }
+
+    func applyPreset(_ preset: CleanPreset) {
+        for idx in items.indices {
+            guard items[idx].isAvailable else {
+                items[idx].isEnabled = false
+                continue
+            }
+            let kind = items[idx].kind
+            switch preset {
+            case .safe:
+                // 安全日常：仅勾选可进废纸篓恢复与轻量自动重建项（跳过清空废纸篓、Maven、Docker 数据卷与联网更新）
+                items[idx].isEnabled = (kind.safety == .trashRecoverable || kind.safety == .commandRebuildable)
+            case .deep:
+                // 深度释放：勾选全部可用清理项（含清空废纸篓与 Maven），仅保留保护未挂载 Docker 数据卷
+                items[idx].isEnabled = (kind.category == .clean && kind != .dockerVolumes)
+            }
+        }
+    }
 
     func items(in category: CleanupCategory) -> [CleanupItem] {
         items.filter { $0.kind.category == category }

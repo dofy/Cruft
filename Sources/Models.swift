@@ -371,6 +371,103 @@ enum CleanupKind: String, CaseIterable, Identifiable {
         default: return true
         }
     }
+
+    var safety: CleanupSafety {
+        switch self {
+        case .brewUpdate, .masUpgrade:
+            return .update
+        case .xcode, .npm, .yarn, .cargo, .gradle, .pip, .swiftpm, .caches, .logs:
+            return .trashRecoverable
+        case .maven:
+            return .heavyRebuild
+        case .cocoapods, .pnpm, .go, .brewCleanup, .gemCleanup, .dockerImages, .dockerBuildCache, .dockerContainers:
+            return .commandRebuildable
+        case .trash, .dockerVolumes:
+            return .irreversible
+        }
+    }
+
+    var tone: MosaicTone {
+        switch self {
+        case .xcode: return .coral
+        case .caches: return .sage
+        case .dockerBuildCache: return .iris
+        case .maven: return .peach
+        case .cargo: return .sky
+        case .dockerVolumes: return .pear
+        case .npm: return .aqua
+        case .trash: return .honey
+        case .dockerImages: return .lavender
+        case .gradle: return .mint
+        case .swiftpm: return .orchid
+        case .cocoapods: return .rose
+        case .pnpm: return .aqua
+        case .yarn: return .sky
+        case .go: return .mint
+        case .pip: return .pear
+        case .logs: return .sage
+        case .brewCleanup: return .peach
+        case .gemCleanup: return .rose
+        case .dockerContainers: return .lavender
+        case .brewUpdate: return .honey
+        case .masUpgrade: return .orchid
+        }
+    }
+}
+
+enum CleanupSafety {
+    case trashRecoverable
+    case commandRebuildable
+    case heavyRebuild
+    case irreversible
+    case update
+
+    var label: String {
+        switch self {
+        case .trashRecoverable:
+            return String(localized: "safety.trash", defaultValue: "Trash · Restorable")
+        case .commandRebuildable:
+            return String(localized: "safety.rebuild", defaultValue: "Auto-rebuilds")
+        case .heavyRebuild:
+            return String(localized: "safety.heavyRebuild", defaultValue: "Slow rebuild")
+        case .irreversible:
+            return String(localized: "safety.irreversible", defaultValue: "Permanent")
+        case .update:
+            return String(localized: "safety.update", defaultValue: "Online update")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .trashRecoverable: return "checkmark.shield"
+        case .commandRebuildable: return "arrow.triangle.2.circlepath"
+        case .heavyRebuild: return "clock.badge.exclamationmark"
+        case .irreversible: return "exclamationmark.triangle"
+        case .update: return "arrow.down.circle"
+        }
+    }
+
+    var pillStyle: PillTone {
+        switch self {
+        case .trashRecoverable: return .safe
+        case .commandRebuildable, .update: return .info
+        case .heavyRebuild, .irreversible: return .warn
+        }
+    }
+}
+
+enum CleanPreset: String, CaseIterable, Identifiable {
+    case safe
+    case deep
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .safe: return String(localized: "clean.preset.safe", defaultValue: "Safe routine")
+        case .deep: return String(localized: "clean.preset.deep", defaultValue: "Deep clean")
+        }
+    }
 }
 
 struct CleanupItem: Identifiable {

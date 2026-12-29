@@ -67,6 +67,36 @@ struct BTMItem: Identifiable, Hashable {
         default: return "puzzlepiece.extension"
         }
     }
+
+    var swimlane: BTMSwimlane {
+        switch typeKey {
+        case "login item", "app":
+            return .loginItems
+        case "agent", "background tasks", "quicklook", "dock tile", "spotlight":
+            return .agents
+        default:
+            return .daemons
+        }
+    }
+}
+
+enum BTMSwimlane: String, CaseIterable, Identifiable {
+    case loginItems
+    case agents
+    case daemons
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .loginItems:
+            return String(localized: "btm.lane.login", defaultValue: "Login items")
+        case .agents:
+            return String(localized: "btm.lane.agents", defaultValue: "Background agents")
+        case .daemons:
+            return String(localized: "btm.lane.daemons", defaultValue: "Daemons & helpers")
+        }
+    }
 }
 
 enum BTM {

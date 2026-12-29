@@ -13,6 +13,20 @@ struct ScanItem: Identifiable, Hashable {
     var daysAgo: Int {
         max(0, Int(Date().timeIntervalSince(modified) / 86_400))
     }
+
+    var projectName: String {
+        if let sep = title.range(of: " / ") {
+            return String(title[..<sep.lowerBound])
+        }
+        return title
+    }
+
+    var artifactKind: String {
+        if let sep = title.range(of: " / ") {
+            return String(title[sep.upperBound...])
+        }
+        return (title as NSString).pathExtension.uppercased()
+    }
 }
 
 enum Scanner {
@@ -117,6 +131,26 @@ final class ScanViewModel: ObservableObject {
     var selectedCount: Int { items.filter(\.isSelected).count }
     var selectedBytes: Int64 { items.filter(\.isSelected).reduce(0) { $0 + $1.size } }
     var totalBytes: Int64 { items.reduce(0) { $0 + $1.size } }
+
+    func olderCount(days: Int) -> Int {
+        items.filter { $0.daysAgo >= days }.count
+    }
+
+    func olderBytes(days: Int) -> Int64 {
+        items.filter { $0.daysAgo >= days }.reduce(0) { $0 + $1.size }
+    }
+
+    func allOlderSelected(days: Int) -> Bool {
+        let older = items.filter { $0.daysAgo >= days }
+        return !older.isEmpty && older.allSatisfy(\.isSelected)
+    }
+
+    func toggleOlderThan(days: Int) {
+        let targetState = !allOlderSelected(days: days)
+        for idx in items.indices where items[idx].daysAgo >= days {
+            items[idx].isSelected = targetState
+        }
+    }
 
     func scan(roots: [String]) {
         guard !isScanning else { return }

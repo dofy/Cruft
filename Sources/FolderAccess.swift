@@ -81,9 +81,13 @@ struct FolderAccessBanner: View {
                     .tint(CruftTheme.coral)
             }
         }
-        .padding(.horizontal, 18)
+        .padding(.horizontal, 16)
         .padding(.vertical, 11)
-        .background(.regularMaterial)
+        .background(CruftTheme.surfaceWarm, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .stroke(CruftTheme.borderStrong, lineWidth: 1)
+        }
     }
 }
 
