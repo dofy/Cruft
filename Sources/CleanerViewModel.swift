@@ -23,16 +23,16 @@ final class CleanerViewModel: ObservableObject {
         case known(Int64)  // 已知体积
     }
 
-    init() {
+    init(toolExists: (String) -> Bool = Shell.toolExists) {
         items = CleanupKind.allCases.map { kind in
             let available: Bool
             if let tool = kind.requiredTool {
-                available = Shell.toolExists(tool)
+                available = toolExists(tool)
             } else {
                 // 启动阶段不探测目录；获得 FDA 后再刷新真实可用状态。
                 available = true
             }
-            return CleanupItem(kind: kind, isEnabled: kind.defaultEnabled && available, isAvailable: available)
+            return CleanupItem(kind: kind, isEnabled: CleanPreset.safe.includes(kind) && available, isAvailable: available)
         }
     }
 
@@ -98,7 +98,20 @@ final class CleanerViewModel: ObservableObject {
         }
     }
 
-    var selectedCount: Int { items.filter { $0.isEnabled && $0.isAvailable }.count }
+    var selectedCount: Int { selectedKinds.count }
+
+    // The same plan drives confirmation and execution; Trash always runs first.
+    var selectedKinds: [CleanupKind] {
+        items.filter { $0.isEnabled && $0.isAvailable }
+            .map(\.kind)
+            .sorted { cleanupOrder($0) < cleanupOrder($1) }
+    }
+
+    var activePreset: CleanPreset? {
+        CleanPreset.allCases.first { preset in
+            items.allSatisfy { $0.isEnabled == ($0.isAvailable && preset.includes($0.kind)) }
+        }
+    }
 
     var selectedMeasurableBytes: Int64 {
         items.reduce(0) { sum, item in
@@ -122,19 +135,7 @@ final class CleanerViewModel: ObservableObject {
 
     func applyPreset(_ preset: CleanPreset) {
         for idx in items.indices {
-            guard items[idx].isAvailable else {
-                items[idx].isEnabled = false
-                continue
-            }
-            let kind = items[idx].kind
-            switch preset {
-            case .safe:
-                // 安全日常：仅勾选可进废纸篓恢复与轻量自动重建项（跳过清空废纸篓、Maven、Docker 数据卷与联网更新）
-                items[idx].isEnabled = (kind.safety == .trashRecoverable || kind.safety == .commandRebuildable)
-            case .deep:
-                // 深度释放：勾选全部可用清理项（含清空废纸篓与 Maven），仅保留保护未挂载 Docker 数据卷
-                items[idx].isEnabled = (kind.category == .clean && kind != .dockerVolumes)
-            }
+            items[idx].isEnabled = items[idx].isAvailable && preset.includes(items[idx].kind)
         }
     }
 
@@ -153,8 +154,13 @@ final class CleanerViewModel: ObservableObject {
         )
     }
 
-    func run() async {
-        guard hasFolderAccess, !isRunning else { return }
+    func matchesSelection(_ confirmedKinds: [CleanupKind]) -> Bool {
+        !confirmedKinds.isEmpty && confirmedKinds == selectedKinds
+    }
+
+    func run(confirmedKinds: [CleanupKind]) async {
+        // Do not execute a task added or changed after the confirmation was shown.
+        guard hasFolderAccess, !isRunning, matchesSelection(confirmedKinds) else { return }
         isRunning = true
         finished = false
         freedBytes = 0
@@ -163,17 +169,13 @@ final class CleanerViewModel: ObservableObject {
         log = ""
 
         let before = FileCleaner.freeBytes()
-        let chosen = items.filter { $0.isEnabled && $0.isAvailable }
-        // 先清空已有废纸篓，再处理总缓存目录，避免同一次运行产生父子路径重叠的恢复记录。
-        let selected = chosen.sorted { lhs, rhs in
-            cleanupOrder(lhs.kind) < cleanupOrder(rhs.kind)
-        }
+        let selected = confirmedKinds
         var trashedItems: [TrashedItem] = []
 
         for (i, item) in selected.enumerated() {
-            currentTask = item.kind.title
-            appendLog("\n==> \(item.kind.title)\n")
-            let kind = item.kind
+            currentTask = item.title
+            appendLog("\n==> \(item.title)\n")
+            let kind = item
             // 后台执行阻塞命令，输出回主线程
             let result = await Task.detached(priority: .userInitiated) {
                 CleanerEngine.execute(kind) { line in
@@ -194,15 +196,15 @@ final class CleanerViewModel: ObservableObject {
         finished = true
         DeletionHistoryStore.shared.record(
             title: String(localized: "history.batch.routine", defaultValue: "Routine cleanup"),
-            tasks: selected.map(\.kind.title),
+            tasks: selected.map(\.title),
             titleKey: DeletionBatch.routineKey,
             // 存 rawValue 而不是已翻译的标题：标题会进 JSON，换语言后老记录就成了
             // 另一种语言的残留。rawValue 稳定，显示时再换成当前语言的 title。
-            taskKeys: selected.map(\.kind.rawValue),
+            taskKeys: selected.map(\.rawValue),
             items: trashedItems
         )
         writeHistory(
-            tasks: selected.map(\.kind.title),
+            tasks: selected.map(\.title),
             freed: freedBytes,
             movedToTrash: movedToTrashBytes
         )

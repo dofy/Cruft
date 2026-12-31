@@ -52,7 +52,7 @@ struct ContentView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var activePreset: CleanPreset = .safe
+    @State private var confirmedCleanupKinds: [CleanupKind] = []
     @State private var showFolderAccess = false
     @State private var showCleanConfirm = false
     @State private var showProjectsConfirm = false
@@ -142,15 +142,15 @@ struct ContentView: View {
         ) {
             Button(
                 String(localized: "clean.confirm.start",
-                       defaultValue: "Start cleaning (\(cleanerVM.selectedCount) tasks)"),
+                       defaultValue: "Start cleaning (\(confirmedCleanupKinds.count) tasks)"),
                 role: .destructive
             ) {
-                Task { await cleanerVM.run() }
+                let confirmed = confirmedCleanupKinds
+                Task { await cleanerVM.run(confirmedKinds: confirmed) }
             }
             Button(String(localized: "common.cancel", defaultValue: "Cancel"), role: .cancel) {}
         } message: {
-            Text(String(localized: "clean.confirm.message",
-                        defaultValue: "File tasks move things to the Trash and record a restore point. Command tasks, emptying the Trash and Docker prune can’t be undone."))
+            Text(cleanupConfirmationMessage)
         }
         .confirmationDialog(
             String(localized: "scan.confirm.title", defaultValue: "Move to the Trash?"),
@@ -284,9 +284,8 @@ struct ContentView: View {
         if pane == .tasks {
             HStack(spacing: 3) {
                 ForEach(CleanPreset.allCases) { preset in
-                    let isActive = activePreset == preset
+                    let isActive = cleanerVM.activePreset == preset
                     Button {
-                        activePreset = preset
                         cleanerVM.applyPreset(preset)
                     } label: {
                         Text(preset.title)
@@ -565,7 +564,7 @@ struct ContentView: View {
                     showFolderAccess = true
                     return
                 }
-                showCleanConfirm = true
+                prepareCleanupConfirmation()
             } label: {
                 Label(
                     cleanerVM.selectedMeasurableBytes > 0
@@ -768,7 +767,7 @@ struct ContentView: View {
         switch pane {
         case .tasks:
             if !cleanerVM.isRunning && cleanerVM.selectedCount > 0 {
-                showCleanConfirm = true
+                prepareCleanupConfirmation()
             }
         case .projects:
             if !projectsVM.isScanning && !projectsVM.isDeleting && projectsVM.selectedCount > 0 {
@@ -789,6 +788,25 @@ struct ContentView: View {
         case .history:
             history.refreshAvailability()
         }
+    }
+
+    private func prepareCleanupConfirmation() {
+        confirmedCleanupKinds = cleanerVM.selectedKinds
+        showCleanConfirm = !confirmedCleanupKinds.isEmpty
+    }
+
+    private var cleanupConfirmationMessage: String {
+        let base = String(localized: "clean.confirm.message",
+                          defaultValue: "File tasks move things to the Trash and record a restore point. Command tasks, emptying the Trash and Docker prune can’t be undone.")
+        let risks = confirmedCleanupKinds.filter { $0.safety == .irreversible || $0.safety == .mixedRisk }
+        guard !risks.isEmpty else { return base }
+        let taskNames = risks.map(\.title).joined(separator: " · ")
+        let warning = String(localized: "clean.confirm.riskyTasks",
+                             defaultValue: "Selected high-risk tasks: \(taskNames)")
+        let xcodeWarning = confirmedCleanupKinds.contains(.xcode)
+            ? "\n" + String(localized: "clean.confirm.xcode", defaultValue: "Xcode cleanup moves release archives and debug symbols to Trash and permanently deletes unavailable simulators.")
+            : ""
+        return base + "\n\n" + warning + xcodeWarning
     }
 
     private func syncFolderAccess(_ allowed: Bool) {

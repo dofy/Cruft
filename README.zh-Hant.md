@@ -60,20 +60,20 @@ Homebrew/CocoaPods/gem 殘留，以及垃圾桶 —— 再加專案建置產物�
 | pip | `~/Library/Caches/pip` |
 | SwiftPM | `~/Library/Caches/org.swift.swiftpm` |
 
-#### 清理 —— *預設開*
+#### 清理 —— *預設安全日常*
 
 | 任務 | 目標 |
 |------|------|
 | CocoaPods 快取 | `pod cache clean --all` |
-| Xcode | DerivedData、Archives、Products、無效的模擬器、舊的 iOS DeviceSupport（保留最新） |
+| Xcode | DerivedData、Archives、Products、無效的模擬器、舊的 iOS DeviceSupport（保留最新）；*手動勾選，封存檔包含發佈版除錯符號* |
 | 系統快取 | `~/Library/Caches` |
 | App 記錄 | `~/Library/Logs` |
 | 垃圾桶 | `~/.Trash` |
 | Homebrew | `brew cleanup` |
 | Ruby gem | `gem cleanup` |
-| Docker | 建置快取、已停止容器、懸空映像檔（未掛載 volume *預設關*） |
+| Docker | 建置快取、懸空映像檔；已停止容器及未掛載 volume *手動勾選* |
 
-連網／更新型任務與無法還原的 Docker volume 預設不勾選；本機清理型任務預設勾選。
+啟動使用安全日常，更新、Maven、清空垃圾桶、Xcode、已停止 Docker 容器與未掛載 volume 預設不勾選。深度釋放加入 Maven 與清空垃圾桶，但 Xcode、已停止容器及未掛載 volume 仍需手動選取。停止容器的可寫層資料會永久刪除；Xcode 會將封存檔移入垃圾桶並永久刪除無法使用的模擬器。
 
 ### 專案產物頁
 
@@ -112,7 +112,7 @@ Cruft 不安裝特權 helper。管理者擁有、受保護的 App 會被回報�
 
 - **空間測繪拼貼畫布** —— 淺色暖紙／深色暖石板底色與 12 色霧面壓克力調色盤，頂部整合磁碟水平儀（即時預覽釋出後可用空間），底部懸浮導覽列與情境操作膠囊。
 - **體積估算與重新掃描** —— 每個可清理目錄在背景自動計算目前佔用（自動去重硬連結），清理後自動重算，也可隨時點 `↻` 或按 `⌘R` 重新掃描。
-- **安全日常／深度釋放預設** —— 頂部列一鍵在日常可還原清理與全量深度清理之間切換。
+- **安全日常／深度釋放預設** —— 頂部列一鍵在日常可還原清理與深度清理之間切換。
 - **逐項細節** —— 每個色塊的 ⓘ 按鈕會彈出該任務具體會碰到的路徑／指令。
 - **常用快速鍵** —— `⌘1`–`⌘6` 切換頁面，`⌘R` 重新整理／掃描，`⌘L` 展開收合執行記錄，`⌘F` 聚焦搜尋，`⌘Return` 觸發主要動作。
 - **上滑記錄抽屜** —— 底部上滑主控台（預設折疊、執行時自動展開）即時輸出任務記錄。

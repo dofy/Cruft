@@ -238,12 +238,12 @@ enum CleanupKind: String, CaseIterable, Identifiable {
                         defaultValue: "Build intermediates and indexes")),
                 ("~/Library/Developer/Xcode/Archives/*",
                  String(localized: "detail.xcode.archives",
-                        defaultValue: "Packaged archives (.xcarchive)")),
+                        defaultValue: "Moves packaged archives (.xcarchive) to Trash, including release debug symbols")),
                 ("~/Library/Developer/Xcode/Products/*",
                  String(localized: "detail.xcode.products", defaultValue: "Exported products")),
                 ("xcrun simctl delete unavailable",
                  String(localized: "detail.xcode.simulators",
-                        defaultValue: "Delete unavailable simulators")),
+                        defaultValue: "Permanently delete unavailable simulators and their data")),
                 ("~/Library/Developer/Xcode/iOS DeviceSupport/*",
                  String(localized: "detail.xcode.deviceSupport",
                         defaultValue: "Old on-device debug symbols, keeping the newest version")),
@@ -316,7 +316,7 @@ enum CleanupKind: String, CaseIterable, Identifiable {
         case .dockerContainers:
             return [("docker container prune -f",
                      String(localized: "detail.dockerContainers",
-                            defaultValue: "Delete stopped containers; running containers are untouched"))]
+                            defaultValue: "Permanently delete stopped containers and their writable-layer data; running containers are untouched"))]
         case .dockerVolumes:
             return [("docker volume prune -f",
                      String(localized: "detail.dockerVolumes",
@@ -362,28 +362,20 @@ enum CleanupKind: String, CaseIterable, Identifiable {
 
     var isMeasurable: Bool { !measurablePaths.isEmpty }
 
-    // 默认勾选：清理项默认开；网络更新项与代价高昂的重建项默认关
-    var defaultEnabled: Bool {
-        switch self {
-        case .brewUpdate, .masUpgrade: return false
-        case .maven: return false // 清空后全量重新下载，成本高，默认不选
-        case .dockerVolumes: return false // 卷内数据不可恢复，默认不选
-        default: return true
-        }
-    }
-
     var safety: CleanupSafety {
         switch self {
         case .brewUpdate, .masUpgrade:
             return .update
-        case .xcode, .npm, .yarn, .cargo, .gradle, .pip, .swiftpm, .caches, .logs:
+        case .npm, .yarn, .cargo, .gradle, .pip, .swiftpm, .caches, .logs:
             return .trashRecoverable
         case .maven:
             return .heavyRebuild
-        case .cocoapods, .pnpm, .go, .brewCleanup, .gemCleanup, .dockerImages, .dockerBuildCache, .dockerContainers:
+        case .cocoapods, .pnpm, .go, .brewCleanup, .gemCleanup, .dockerImages, .dockerBuildCache:
             return .commandRebuildable
-        case .trash, .dockerVolumes:
+        case .trash, .dockerContainers, .dockerVolumes:
             return .irreversible
+        case .xcode:
+            return .mixedRisk
         }
     }
 
@@ -420,6 +412,7 @@ enum CleanupSafety {
     case commandRebuildable
     case heavyRebuild
     case irreversible
+    case mixedRisk
     case update
 
     var label: String {
@@ -432,6 +425,8 @@ enum CleanupSafety {
             return String(localized: "safety.heavyRebuild", defaultValue: "Slow rebuild")
         case .irreversible:
             return String(localized: "safety.irreversible", defaultValue: "Permanent")
+        case .mixedRisk:
+            return String(localized: "safety.mixedRisk", defaultValue: "Partly permanent")
         case .update:
             return String(localized: "safety.update", defaultValue: "Online update")
         }
@@ -442,7 +437,7 @@ enum CleanupSafety {
         case .trashRecoverable: return "checkmark.shield"
         case .commandRebuildable: return "arrow.triangle.2.circlepath"
         case .heavyRebuild: return "clock.badge.exclamationmark"
-        case .irreversible: return "exclamationmark.triangle"
+        case .irreversible, .mixedRisk: return "exclamationmark.triangle"
         case .update: return "arrow.down.circle"
         }
     }
@@ -451,7 +446,7 @@ enum CleanupSafety {
         switch self {
         case .trashRecoverable: return .safe
         case .commandRebuildable, .update: return .info
-        case .heavyRebuild, .irreversible: return .warn
+        case .heavyRebuild, .irreversible, .mixedRisk: return .warn
         }
     }
 }
@@ -461,6 +456,18 @@ enum CleanPreset: String, CaseIterable, Identifiable {
     case deep
 
     var id: String { rawValue }
+
+    // One policy for startup, preset buttons and their highlighted state.
+    func includes(_ kind: CleanupKind) -> Bool {
+        switch self {
+        case .safe:
+            return kind.safety == .trashRecoverable || kind.safety == .commandRebuildable
+        case .deep:
+            // Archives, simulator state and container/volume data require individual opt-in.
+            return kind.category == .clean &&
+                kind != .xcode && kind != .dockerContainers && kind != .dockerVolumes
+        }
+    }
 
     var title: String {
         switch self {

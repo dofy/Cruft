@@ -38,6 +38,86 @@ final class CruftTests: XCTestCase {
         XCTAssertTrue(viewModel.sizes.isEmpty)
     }
 
+    @MainActor
+    func testFreshCleanupPlanMatchesSafePresetWithoutDangerousTasks() {
+        // Mock Docker and all other tools as available; never run a cleanup.
+        let vm = CleanerViewModel(toolExists: { _ in true })
+        let expected: Set<CleanupKind> = [
+            .cocoapods, .npm, .pnpm, .yarn, .cargo, .go, .gradle,
+            .pip, .swiftpm, .caches, .logs, .brewCleanup, .gemCleanup,
+            .dockerImages, .dockerBuildCache
+        ]
+
+        XCTAssertEqual(vm.activePreset, .safe)
+        XCTAssertEqual(Set(vm.selectedKinds), expected)
+        XCTAssertEqual(vm.selectedCount, expected.count)
+
+        let startupPlan = vm.selectedKinds
+        vm.applyPreset(.safe)
+        XCTAssertEqual(vm.selectedKinds, startupPlan)
+        XCTAssertEqual(vm.activePreset, .safe)
+        XCTAssertFalse(vm.hasFolderAccess)
+    }
+
+    @MainActor
+    func testPresetHighlightTracksManualSelectionAndConfirmedPlan() throws {
+        let vm = CleanerViewModel(toolExists: { _ in true })
+        let safePlan = vm.selectedKinds
+        let trash = try XCTUnwrap(vm.items.first { $0.kind == .trash })
+
+        // Bindings are the same entry point used by the UI.
+        vm.binding(for: trash).wrappedValue = true
+        XCTAssertNil(vm.activePreset)
+        XCTAssertEqual(vm.selectedKinds.first, .trash)
+        XCTAssertFalse(vm.matchesSelection(safePlan))
+        XCTAssertTrue(vm.matchesSelection(vm.selectedKinds))
+        XCTAssertFalse(vm.matchesSelection([]))
+
+        vm.binding(for: trash).wrappedValue = false
+        XCTAssertEqual(vm.activePreset, .safe)
+        XCTAssertTrue(vm.matchesSelection(safePlan))
+        XCTAssertFalse(vm.hasFolderAccess)
+    }
+
+    @MainActor
+    func testDeepPresetRequiresManualOptInForDeveloperData() throws {
+        let vm = CleanerViewModel(toolExists: { _ in true })
+        vm.applyPreset(.deep)
+
+        XCTAssertEqual(vm.activePreset, .deep)
+        XCTAssertEqual(vm.selectedKinds.first, .trash)
+        XCTAssertTrue(vm.selectedKinds.contains(.maven))
+        let deepPlan = vm.selectedKinds
+        for kind: CleanupKind in [.xcode, .dockerContainers, .dockerVolumes] {
+            XCTAssertFalse(deepPlan.contains(kind))
+            let item = try XCTUnwrap(vm.items.first { $0.kind == kind })
+            vm.binding(for: item).wrappedValue = true
+            XCTAssertNil(vm.activePreset)
+            XCTAssertEqual(Set(vm.selectedKinds), Set(deepPlan + [kind]))
+            XCTAssertFalse(vm.matchesSelection(deepPlan))
+            vm.binding(for: item).wrappedValue = false
+            XCTAssertEqual(vm.activePreset, .deep)
+        }
+        XCTAssertEqual(CleanupKind.xcode.safety, .mixedRisk)
+        XCTAssertEqual(CleanupKind.dockerContainers.safety, .irreversible)
+        vm.applyPreset(.safe)
+        XCTAssertFalse(vm.selectedKinds.contains(.trash))
+        XCTAssertFalse(vm.selectedKinds.contains(.maven))
+        XCTAssertEqual(vm.activePreset, .safe)
+    }
+
+    @MainActor
+    func testUnavailableToolsStayUnselectedInBothPresets() {
+        let vm = CleanerViewModel(toolExists: { _ in false })
+        for preset in CleanPreset.allCases {
+            vm.applyPreset(preset)
+            XCTAssertEqual(vm.activePreset, preset)
+            XCTAssertTrue(vm.items.filter { !$0.isAvailable }.allSatisfy { !$0.isEnabled })
+            XCTAssertFalse(vm.selectedKinds.contains(.dockerBuildCache))
+            XCTAssertFalse(vm.selectedKinds.contains(.dockerContainers))
+        }
+    }
+
     func testInstalledApplicationScanReturnsAppBundles() {
         let apps = AppScanner.installedApplications()
 

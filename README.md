@@ -65,20 +65,20 @@ tiles only appear when that toolchain's cache directory actually exists.
 | pip | `~/Library/Caches/pip` |
 | SwiftPM | `~/Library/Caches/org.swift.swiftpm` |
 
-#### Clean — *on by default*
+#### Clean — *Safe routine by default*
 
 | Task | Target |
 |------|--------|
 | CocoaPods cache | `pod cache clean --all` |
-| Xcode | DerivedData, Archives, Products, unavailable simulators, old iOS DeviceSupport (keeps latest) |
+| Xcode | DerivedData, Archives, Products, unavailable simulators, old iOS DeviceSupport (keeps latest) — *manual opt-in; archives include release symbols* |
 | System caches | `~/Library/Caches` |
 | Application logs | `~/Library/Logs` |
-| Trash | `~/.Trash` |
+| Trash | `~/.Trash` — *off in Safe routine* |
 | Homebrew | `brew cleanup` |
 | Ruby gems | `gem cleanup` |
-| Docker | Build cache, stopped containers, dangling images (unmounted volumes *off by default*) |
+| Docker | Build cache, dangling images; stopped containers and unmounted volumes *manual opt-in* |
 
-Network/update tasks and irreversible Docker volumes start unchecked; local cleanup tasks start checked.
+Startup uses Safe routine. Updates, Maven, Trash, Xcode, stopped Docker containers and unmounted volumes start unchecked. Deep clean adds Maven and Trash, but Xcode, stopped containers and unmounted volumes still require individual selection. Container cleanup permanently removes writable-layer data; Xcode cleanup moves archives to Trash and permanently deletes unavailable simulators.
 
 ### Project artifacts pane
 

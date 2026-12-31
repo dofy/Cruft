@@ -2084,6 +2084,29 @@
         }
       }
     },
+    "clean.confirm.riskyTasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected high-risk tasks: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已选高风险任务：%@"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已選高風險任務：%@"
+          }
+        }
+      }
+    },
     "clean.confirm.start": {
       "extractionState": "manual",
       "localizations": {
@@ -2138,6 +2161,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "開始這次維護？"
+          }
+        }
+      }
+    },
+    "clean.confirm.xcode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode cleanup moves release archives and debug symbols to Trash and permanently deletes unavailable simulators."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理 Xcode 会将发布归档和调试符号移入废纸篓，并永久删除不可用的模拟器。"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "清理 Xcode 會將發佈封存檔和除錯符號移入垃圾桶，並永久刪除無法使用的模擬器。"
           }
         }
       }
@@ -2666,19 +2712,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete stopped containers; running containers are untouched"
+            "value": "Permanently delete stopped containers and their writable-layer data; running containers are untouched"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除已停止的容器；运行中容器不受影响"
+            "value": "永久删除已停止的容器及其可写层数据；运行中的容器不受影响"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除已停止的容器；正在執行的容器不受影響"
+            "value": "永久刪除已停止的容器及其可寫層資料；正在執行的容器不受影響"
           }
         }
       }
@@ -2988,19 +3034,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Packaged archives (.xcarchive)"
+            "value": "Moves packaged archives (.xcarchive) to Trash, including release debug symbols"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "打包归档 (.xcarchive)"
+            "value": "将打包归档（.xcarchive）移入废纸篓，包括发布版调试符号"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "打包歸檔（.xcarchive）"
+            "value": "將打包封存檔（.xcarchive）移入垃圾桶，包括發佈版除錯符號"
           }
         }
       }
@@ -3080,19 +3126,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Delete unavailable simulators"
+            "value": "Permanently delete unavailable simulators and their data"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "删除不可用 / 无效的模拟器"
+            "value": "永久删除不可用的模拟器及其数据"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "刪除不可用／無效的模擬器"
+            "value": "永久刪除無法使用的模擬器及其資料"
           }
         }
       }
@@ -5348,6 +5394,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "無法還原"
+          }
+        }
+      }
+    },
+    "safety.mixedRisk": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partly permanent"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分不可恢复"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分無法還原"
           }
         }
       }
